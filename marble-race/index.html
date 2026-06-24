@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Marble Race</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Main Menu -->
+    <div id="main-menu" class="screen active">
+      <div class="menu-bg"></div>
+      <div class="menu-content">
+        <h1 class="game-title">MARBLE<span>RACE</span></h1>
+        <p class="tagline">Physics-Based Racing Mayhem</p>
+        <div class="menu-buttons">
+          <button id="btn-quick-race" class="btn btn-primary">Quick Race</button>
+          <button id="btn-tournament" class="btn btn-secondary">Tournament Mode</button>
+          <button id="btn-stats" class="btn btn-secondary">Statistics</button>
+          <button id="btn-settings" class="btn btn-secondary">Settings</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Race Setup -->
+    <div id="race-setup" class="screen">
+      <div class="setup-panel">
+        <h2>Race Setup</h2>
+        <div class="setup-row">
+          <label>Track Theme</label>
+          <select id="track-select">
+            <option value="classic">Classic Race</option>
+            <option value="spiral">Spiral Tower</option>
+            <option value="obstacle">Obstacle Madness</option>
+            <option value="extreme">Extreme Drop</option>
+            <option value="labyrinth">Labyrinth</option>
+            <option value="random">Random</option>
+          </select>
+        </div>
+        <div class="setup-row">
+          <label>Marble Count: <span id="marble-count-label">20</span></label>
+          <input type="range" id="marble-count" min="10" max="50" value="20">
+        </div>
+        <div class="setup-row">
+          <label>Race Seed (optional)</label>
+          <input type="text" id="race-seed" placeholder="Leave blank for random">
+        </div>
+        <div class="setup-row checkbox-row">
+          <label><input type="checkbox" id="betting-mode"> Enable Betting</label>
+        </div>
+        <div class="setup-buttons">
+          <button id="btn-back-menu" class="btn btn-secondary">Back</button>
+          <button id="btn-preview" class="btn btn-secondary">Preview Track</button>
+          <button id="btn-start-race" class="btn btn-primary">Start Race</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Betting Screen -->
+    <div id="betting-screen" class="screen">
+      <div class="betting-panel">
+        <h2>Place Your Bet</h2>
+        <p>Pick the marble you think will win!</p>
+        <div id="betting-grid" class="betting-grid"></div>
+        <div id="betting-info" class="betting-info"></div>
+        <div class="setup-buttons">
+          <button id="btn-cancel-bet" class="btn btn-secondary">Cancel</button>
+          <button id="btn-confirm-bet" class="btn btn-primary" disabled>Confirm & Race</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Race Screen -->
+    <div id="race-screen" class="screen">
+      <canvas id="race-canvas"></canvas>
+      <div id="race-hud">
+        <div class="hud-top">
+          <div class="hud-left">
+            <span id="race-timer" class="hud-timer">0:00.0</span>
+            <span id="race-status" class="hud-status">Ready</span>
+          </div>
+          <div class="hud-center">
+            <button id="btn-pause" class="btn-hud">⏸</button>
+            <button id="btn-restart" class="btn-hud">↻</button>
+            <button id="btn-exit-race" class="btn-hud">✕</button>
+          </div>
+          <div class="hud-right">
+            <div class="speed-controls">
+              <button class="btn-speed active" data-speed="1">1x</button>
+              <button class="btn-speed" data-speed="2">2x</button>
+              <button class="btn-speed" data-speed="4">4x</button>
+            </div>
+            <div class="zoom-controls">
+              <button id="btn-zoom-in" class="btn-hud">+</button>
+              <button id="btn-zoom-out" class="btn-hud">−</button>
+              <button id="btn-zoom-fit" class="btn-hud">⊡</button>
+            </div>
+          </div>
+        </div>
+        <div id="leaderboard" class="hud-leaderboard">
+          <h3>Leaderboard <span id="remaining-count"></span></h3>
+          <div id="leaderboard-list"></div>
+        </div>
+        <div id="finish-order" class="hud-finish-order">
+          <h3>Finished</h3>
+          <div id="finish-list"></div>
+        </div>
+      </div>
+      <!-- Pause Overlay -->
+      <div id="pause-overlay" class="overlay hidden">
+        <div class="overlay-content">
+          <h2>PAUSED</h2>
+          <button id="btn-resume" class="btn btn-primary">Resume</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Winner Screen -->
+    <div id="winner-screen" class="screen">
+      <canvas id="confetti-canvas"></canvas>
+      <div class="winner-content">
+        <h2>Race Complete!</h2>
+        <div id="winner-display" class="winner-display"></div>
+        <div id="bet-result" class="bet-result hidden"></div>
+        <div id="final-standings" class="final-standings"></div>
+        <div class="setup-buttons">
+          <button id="btn-save-replay" class="btn btn-secondary">Save Replay</button>
+          <button id="btn-race-again" class="btn btn-primary">Race Again</button>
+          <button id="btn-winner-menu" class="btn btn-secondary">Main Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tournament Screen -->
+    <div id="tournament-screen" class="screen">
+      <div class="tournament-panel">
+        <h2>Tournament</h2>
+        <div id="tournament-bracket"></div>
+        <div id="tournament-standings"></div>
+        <div class="setup-buttons">
+          <button id="btn-next-round" class="btn btn-primary hidden">Next Round</button>
+          <button id="btn-tournament-back" class="btn btn-secondary">Back to Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats Screen -->
+    <div id="stats-screen" class="screen">
+      <div class="stats-panel">
+        <h2>Statistics</h2>
+        <div id="stats-content"></div>
+        <div class="setup-buttons">
+          <button id="btn-stats-back" class="btn btn-secondary">Back to Menu</button>
+          <button id="btn-stats-clear" class="btn btn-danger">Clear Stats</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Screen -->
+    <div id="settings-screen" class="screen">
+      <div class="settings-panel">
+        <h2>Settings</h2>
+        <div class="setup-row checkbox-row">
+          <label><input type="checkbox" id="setting-particles" checked> Particle Effects</label>
+        </div>
+        <div class="setup-row checkbox-row">
+          <label><input type="checkbox" id="setting-motion-blur"> Motion Blur</label>
+        </div>
+        <div class="setup-row checkbox-row">
+          <label><input type="checkbox" id="setting-camera-track" checked> Camera Tracking</label>
+        </div>
+        <div class="setup-row checkbox-row">
+          <label><input type="checkbox" id="setting-shadows" checked> Marble Shadows</label>
+        </div>
+        <div class="setup-buttons">
+          <button id="btn-settings-back" class="btn btn-secondary">Back to Menu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+  <script src="physics.js"></script>
+  <script src="trackGenerator.js"></script>
+  <script src="ui.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
