@@ -1,0 +1,1306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Marble Race</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #0a0a1a; --surface: #14142b; --surface2: #1e1e3f;
+      --accent: #ff6b35; --accent2: #ffd166; --text: #e0e0ff;
+      --text-dim: #8888aa; --success: #06d6a0; --danger: #ef476f; --radius: 12px;
+    }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text); overflow: hidden; height: 100vh; width: 100vw;
+    }
+    .screen { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; }
+    .screen.active { display: flex; }
+    .btn {
+      padding: 14px 32px; border: none; border-radius: var(--radius); font-size: 16px;
+      font-weight: 600; cursor: pointer; transition: all 0.2s; text-transform: uppercase; letter-spacing: 1px;
+    }
+    .btn:hover { transform: translateY(-2px); filter: brightness(1.1); }
+    .btn:active { transform: translateY(0); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid #333; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn:disabled { opacity: 0.4; cursor: default; transform: none; }
+    .btn-hud {
+      width: 40px; height: 40px; border: 1px solid rgba(255,255,255,0.2); border-radius: 8px;
+      background: rgba(20,20,43,0.8); color: var(--text); font-size: 18px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px);
+    }
+    .btn-hud:hover { background: rgba(40,40,80,0.9); }
+    .menu-bg { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 30%, #1a1a4a 0%, var(--bg) 70%); }
+    .menu-content { position: relative; text-align: center; z-index: 1; }
+    .game-title { font-size: clamp(48px, 10vw, 96px); font-weight: 900; letter-spacing: 4px; color: var(--text); }
+    .game-title span { color: var(--accent); }
+    .tagline { color: var(--text-dim); margin: 8px 0 40px; font-size: 18px; }
+    .menu-buttons { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+    .menu-buttons .btn { min-width: 260px; }
+    .setup-panel, .betting-panel, .tournament-panel, .stats-panel, .settings-panel {
+      background: var(--surface); border: 1px solid #2a2a5a; border-radius: 16px;
+      padding: 32px; width: min(90vw, 500px); max-height: 90vh; overflow-y: auto;
+    }
+    .setup-panel h2, .betting-panel h2, .tournament-panel h2, .stats-panel h2, .settings-panel h2 {
+      font-size: 24px; margin-bottom: 24px; text-align: center;
+    }
+    .setup-row { margin-bottom: 16px; }
+    .setup-row label { display: block; font-size: 14px; color: var(--text-dim); margin-bottom: 6px; }
+    .setup-row select, .setup-row input[type="text"] {
+      width: 100%; padding: 10px 14px; background: var(--surface2); border: 1px solid #333;
+      border-radius: 8px; color: var(--text); font-size: 15px;
+    }
+    .setup-row input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .checkbox-row label { display: flex; align-items: center; gap: 8px; color: var(--text); cursor: pointer; }
+    .setup-buttons { display: flex; gap: 12px; margin-top: 24px; justify-content: center; flex-wrap: wrap; }
+    .betting-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+      gap: 8px; max-height: 50vh; overflow-y: auto; margin: 16px 0;
+    }
+    .bet-marble {
+      display: flex; flex-direction: column; align-items: center; padding: 12px 8px;
+      border-radius: 10px; border: 2px solid transparent; background: var(--surface2); cursor: pointer;
+    }
+    .bet-marble:hover { border-color: var(--accent); }
+    .bet-marble.selected { border-color: var(--accent); background: rgba(255,107,53,0.15); }
+    .bet-marble-circle { width: 36px; height: 36px; border-radius: 50%; margin-bottom: 6px; }
+    .bet-marble-name { font-size: 11px; font-weight: 600; text-align: center; }
+    .bet-marble-odds { font-size: 10px; color: var(--text-dim); }
+    .betting-info { text-align: center; font-size: 14px; min-height: 24px; color: var(--accent2); }
+    #race-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #race-hud { position: absolute; inset: 0; pointer-events: none; }
+    #race-hud > * { pointer-events: auto; }
+    .hud-top { display: flex; justify-content: space-between; align-items: flex-start; padding: 12px; gap: 12px; }
+    .hud-left { display: flex; flex-direction: column; gap: 4px; }
+    .hud-timer { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+    .hud-status { font-size: 13px; color: var(--accent2); text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
+    .hud-center { display: flex; gap: 8px; }
+    .hud-right { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+    .speed-controls, .zoom-controls { display: flex; gap: 4px; }
+    .btn-speed {
+      padding: 6px 12px; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px;
+      background: rgba(20,20,43,0.8); color: var(--text-dim); font-size: 13px; cursor: pointer;
+    }
+    .btn-speed.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .hud-leaderboard, .hud-finish-order {
+      position: absolute; background: rgba(14,14,35,0.85); border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 12px; padding: 12px; backdrop-filter: blur(6px); max-height: 40vh;
+      overflow-y: auto; width: 200px;
+    }
+    .hud-leaderboard { right: 12px; top: 80px; }
+    .hud-finish-order { left: 12px; bottom: 12px; }
+    .hud-leaderboard h3, .hud-finish-order h3 {
+      font-size: 13px; color: var(--text-dim); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px;
+    }
+    .lb-entry, .finish-entry { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 12px; }
+    .lb-dot, .finish-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .lb-rank, .finish-rank { width: 20px; text-align: right; color: var(--text-dim); font-size: 11px; }
+    .finish-entry:first-child { color: var(--accent2); font-weight: 700; }
+    .overlay {
+      position: absolute; inset: 0; background: rgba(10,10,26,0.85); display: flex;
+      align-items: center; justify-content: center; z-index: 100; backdrop-filter: blur(4px);
+    }
+    .overlay.hidden { display: none; }
+    .overlay-content { text-align: center; }
+    .overlay-content h2 { font-size: 48px; margin-bottom: 24px; }
+    #winner-screen { z-index: 200; }
+    #confetti-canvas { position: absolute; inset: 0; pointer-events: none; }
+    .winner-content { position: relative; z-index: 1; text-align: center; max-height: 90vh; overflow-y: auto; padding: 20px; }
+    .winner-marble-name { font-size: 48px; font-weight: 900; margin-top: 12px; }
+    .winner-marble-circle { width: 80px; height: 80px; border-radius: 50%; margin: 0 auto; box-shadow: 0 0 40px rgba(255,107,53,0.5); }
+    .winner-time { color: var(--text-dim); font-size: 18px; margin-top: 8px; }
+    .bet-result { font-size: 20px; font-weight: 700; padding: 16px; border-radius: 12px; margin: 16px auto; max-width: 300px; }
+    .bet-result.win { background: rgba(6,214,160,0.2); color: var(--success); }
+    .bet-result.lose { background: rgba(239,71,111,0.2); color: var(--danger); }
+    .bet-result.hidden { display: none; }
+    .final-standings { max-height: 200px; overflow-y: auto; margin: 16px auto; max-width: 300px; }
+    .final-entry { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 14px; }
+    .final-rank { width: 30px; text-align: right; color: var(--text-dim); }
+    .final-dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+    .final-entry:nth-child(1) .final-rank { color: gold; font-weight: 700; }
+    .final-entry:nth-child(2) .final-rank { color: silver; }
+    .final-entry:nth-child(3) .final-rank { color: #cd7f32; }
+    .tournament-panel { width: min(90vw, 600px); }
+    #tournament-bracket { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+    .round-header { font-size: 16px; font-weight: 700; color: var(--accent); margin: 12px 0 4px; }
+    .round-race {
+      display: flex; align-items: center; gap: 8px; padding: 8px;
+      background: var(--surface2); border-radius: 8px; font-size: 13px;
+    }
+    .round-race .winner-tag { color: var(--success); font-weight: 700; }
+    .ts-entry { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; }
+    .ts-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+    .ts-points { margin-left: auto; font-weight: 700; color: var(--accent2); }
+    .stats-panel { width: min(90vw, 600px); }
+    .stats-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .stats-table th { text-align: left; color: var(--text-dim); padding: 6px 8px; border-bottom: 1px solid #333; }
+    .stats-table td { padding: 6px 8px; border-bottom: 1px solid #1a1a3a; }
+    .stat-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+    .countdown-overlay {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      z-index: 150; pointer-events: none;
+    }
+    .countdown-number {
+      font-size: 120px; font-weight: 900; color: var(--accent); text-shadow: 0 0 60px rgba(255,107,53,0.8);
+      animation: countPulse 0.8s ease-out; opacity: 0;
+    }
+    @keyframes countPulse {
+      0% { transform: scale(2); opacity: 1; }
+      100% { transform: scale(0.8); opacity: 0; }
+    }
+    .countdown-go {
+      font-size: 100px; font-weight: 900; color: var(--success);
+      text-shadow: 0 0 60px rgba(6,214,160,0.8); animation: countPulse 0.8s ease-out; opacity: 0;
+    }
+    @media (max-width: 768px) {
+      .hud-leaderboard, .hud-finish-order { width: 150px; padding: 8px; }
+      .hud-timer { font-size: 20px; }
+      .btn { padding: 12px 20px; font-size: 14px; }
+      .betting-grid { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Main Menu -->
+    <div id="main-menu" class="screen active">
+      <div class="menu-bg"></div>
+      <div class="menu-content">
+        <h1 class="game-title">MARBLE<span>RACE</span></h1>
+        <p class="tagline">Physics-Based Racing Mayhem</p>
+        <div class="menu-buttons">
+          <button id="btn-quick-race" class="btn btn-primary">Quick Race</button>
+          <button id="btn-tournament" class="btn btn-secondary">Tournament Mode</button>
+          <button id="btn-stats" class="btn btn-secondary">Statistics</button>
+          <button id="btn-settings" class="btn btn-secondary">Settings</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Race Setup -->
+    <div id="race-setup" class="screen">
+      <div class="setup-panel">
+        <h2>Race Setup</h2>
+        <div class="setup-row">
+          <label>Track Theme</label>
+          <select id="track-select">
+            <option value="classic">Classic Race</option>
+            <option value="spiral">Spiral Tower</option>
+            <option value="obstacle">Obstacle Madness</option>
+            <option value="extreme">Extreme Drop</option>
+            <option value="labyrinth">Labyrinth</option>
+            <option value="random">Random</option>
+          </select>
+        </div>
+        <div class="setup-row">
+          <label>Marble Count: <span id="marble-count-label">20</span></label>
+          <input type="range" id="marble-count" min="10" max="50" value="20">
+        </div>
+        <div class="setup-row">
+          <label>Race Seed (optional)</label>
+          <input type="text" id="race-seed" placeholder="Leave blank for random">
+        </div>
+        <div class="setup-row checkbox-row">
+          <label><input type="checkbox" id="betting-mode"> Enable Betting</label>
+        </div>
+        <div class="setup-buttons">
+          <button id="btn-back-menu" class="btn btn-secondary">Back</button>
+          <button id="btn-preview" class="btn btn-secondary">Preview Track</button>
+          <button id="btn-start-race" class="btn btn-primary">Start Race</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Betting Screen -->
+    <div id="betting-screen" class="screen">
+      <div class="betting-panel">
+        <h2>Place Your Bet</h2>
+        <p>Pick the marble you think will win!</p>
+        <div id="betting-grid" class="betting-grid"></div>
+        <div id="betting-info" class="betting-info"></div>
+        <div class="setup-buttons">
+          <button id="btn-cancel-bet" class="btn btn-secondary">Cancel</button>
+          <button id="btn-confirm-bet" class="btn btn-primary" disabled>Confirm & Race</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Race Screen -->
+    <div id="race-screen" class="screen">
+      <canvas id="race-canvas"></canvas>
+      <div id="race-hud">
+        <div class="hud-top">
+          <div class="hud-left">
+            <span id="race-timer" class="hud-timer">0:00.0</span>
+            <span id="race-status" class="hud-status">Ready</span>
+          </div>
+          <div class="hud-center">
+            <button id="btn-pause" class="btn-hud" title="Pause">⏸</button>
+            <button id="btn-restart" class="btn-hud" title="Restart">↻</button>
+            <button id="btn-exit-race" class="btn-hud" title="Exit">✕</button>
+          </div>
+          <div class="hud-right">
+            <div class="speed-controls">
+              <button class="btn-speed active" data-speed="1">1x</button>
+              <button class="btn-speed" data-speed="2">2x</button>
+              <button class="btn-speed" data-speed="4">4x</button>
+            </div>
+            <div class="zoom-controls">
+              <button id="btn-zoom-in" class="btn-hud" title="Zoom In">+</button>
+              <button id="btn-zoom-out" class="btn-hud" title="Zoom Out">−</button>
+              <button id="btn-zoom-fit" class="btn-hud" title="Fit">⊡</button>
+            </div>
+          </div>
+        </div>
+        <div id="leaderboard" class="hud-leaderboard">
+          <h3>Leaderboard <span id="remaining-count"></span></h3>
+          <div id="leaderboard-list"></div>
+        </div>
+        <div id="finish-order" class="hud-finish-order">
+          <h3>Finished</h3>
+          <div id="finish-list"></div>
+        </div>
+      </div>
+      <div id="pause-overlay" class="overlay hidden">
+        <div class="overlay-content">
+          <h2>PAUSED</h2>
+          <button id="btn-resume" class="btn btn-primary">Resume</button>
+        </div>
+      </div>
+      <div id="countdown-overlay" class="countdown-overlay" style="display:none;"></div>
+    </div>
+
+    <!-- Winner Screen -->
+    <div id="winner-screen" class="screen">
+      <canvas id="confetti-canvas"></canvas>
+      <div class="winner-content">
+        <h2>Race Complete!</h2>
+        <div id="winner-display" class="winner-display"></div>
+        <div id="bet-result" class="bet-result hidden"></div>
+        <div id="final-standings" class="final-standings"></div>
+        <div class="setup-buttons">
+          <button id="btn-save-replay" class="btn btn-secondary">Save Replay</button>
+          <button id="btn-race-again" class="btn btn-primary">Race Again</button>
+          <button id="btn-winner-menu" class="btn btn-secondary">Main Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tournament Screen -->
+    <div id="tournament-screen" class="screen">
+      <div class="tournament-panel">
+        <h2>Tournament</h2>
+        <div id="tournament-bracket"></div>
+        <div id="tournament-standings"></div>
+        <div class="setup-buttons">
+          <button id="btn-next-round" class="btn btn-primary hidden">Next Round</button>
+          <button id="btn-tournament-back" class="btn btn-secondary">Back to Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats Screen -->
+    <div id="stats-screen" class="screen">
+      <div class="stats-panel">
+        <h2>Statistics</h2>
+        <div id="stats-content"></div>
+        <div class="setup-buttons">
+          <button id="btn-stats-back" class="btn btn-secondary">Back to Menu</button>
+          <button id="btn-stats-clear" class="btn btn-danger">Clear Stats</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Screen -->
+    <div id="settings-screen" class="screen">
+      <div class="settings-panel">
+        <h2>Settings</h2>
+        <div class="setup-row checkbox-row">
+          <label><input type="checkbox" id="setting-particles" checked> Particle Effects</label>
+        </div>
+        <div class="setup-row checkbox-row">
+          <label><input type="checkbox" id="setting-motion-blur"> Motion Blur</label>
+        </div>
+        <div class="setup-row checkbox-row">
+          <label><input type="checkbox" id="setting-camera-track" checked> Camera Tracking</label>
+        </div>
+        <div class="setup-row checkbox-row">
+          <label><input type="checkbox" id="setting-shadows" checked> Marble Shadows</label>
+        </div>
+        <div class="setup-buttons">
+          <button id="btn-settings-back" class="btn btn-secondary">Back to Menu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+  <script>
+// ═══════════════════════════════════════════════════════════════
+// PHYSICS ENGINE — Matter.js wrapper
+// ═══════════════════════════════════════════════════════════════
+class PhysicsEngine {
+  constructor() {
+    this.engine = Matter.Engine.create({ gravity: { x: 0, y: 1.2 }, positionIterations: 8, velocityIterations: 6 });
+    this.world = this.engine.world;
+    this.marbles = [];
+    this.walls = [];
+    this.finishSensor = null;
+    this.obstacles = [];
+    this.spinners = [];
+  }
+
+  static createRNG(seed) {
+    let s = seed | 0;
+    return () => {
+      s = (s + 0x6d2b79f5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  static hashSeed(str) {
+    let h = 0;
+    for (let i = 0; i < str.length; i++) h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+    return h;
+  }
+
+  createMarble(x, y, radius, id, color, label) {
+    const body = Matter.Bodies.circle(x, y, radius, {
+      restitution: 0.6, friction: 0.05, frictionAir: 0.001, density: 0.002,
+      label: `marble_${id}`,
+      collisionFilter: { category: 0x0002, mask: 0x0001 | 0x0002 },
+    });
+    const marble = { body, id, color, label, radius, finished: false, finishTime: null };
+    this.marbles.push(marble);
+    Matter.Composite.add(this.world, body);
+    return marble;
+  }
+
+  addWall(x, y, width, height, angle = 0, options = {}) {
+    const wall = Matter.Bodies.rectangle(x, y, width, height, {
+      isStatic: true, angle, friction: options.friction ?? 0.3, restitution: options.restitution ?? 0.4,
+      collisionFilter: { category: 0x0001, mask: 0x0002 }, ...options,
+    });
+    this.walls.push(wall);
+    Matter.Composite.add(this.world, wall);
+    return wall;
+  }
+
+  addCircleObstacle(x, y, radius, options = {}) {
+    const obs = Matter.Bodies.circle(x, y, radius, {
+      isStatic: true, friction: 0.1, restitution: 0.8,
+      collisionFilter: { category: 0x0001, mask: 0x0002 }, ...options,
+    });
+    this.obstacles.push(obs);
+    Matter.Composite.add(this.world, obs);
+    return obs;
+  }
+
+  addSpinner(x, y, width, height, speed) {
+    const spinner = Matter.Bodies.rectangle(x, y, width, height, {
+      isStatic: true, collisionFilter: { category: 0x0001, mask: 0x0002 }, friction: 0.2,
+    });
+    this.spinners.push({ body: spinner, speed });
+    Matter.Composite.add(this.world, spinner);
+    return spinner;
+  }
+
+  addFinishSensor(x, y, width, height) {
+    this.finishSensor = Matter.Bodies.rectangle(x, y, width, height, {
+      isStatic: true, isSensor: true, label: 'finish',
+      collisionFilter: { category: 0x0004, mask: 0x0002 },
+    });
+    Matter.Composite.add(this.world, this.finishSensor);
+  }
+
+  step(delta, speedMultiplier = 1) {
+    for (const s of this.spinners) {
+      Matter.Body.setAngle(s.body, s.body.angle + s.speed * speedMultiplier * delta / 1000);
+    }
+    const steps = Math.ceil(speedMultiplier);
+    const subDelta = (delta * speedMultiplier) / steps;
+    for (let i = 0; i < steps; i++) {
+      Matter.Engine.update(this.engine, subDelta);
+    }
+  }
+
+  applyRandomForces(rng, strength = 0.00008) {
+    for (const m of this.marbles) {
+      if (!m.finished) {
+        Matter.Body.applyForce(m.body, m.body.position, {
+          x: (rng() - 0.5) * strength,
+          y: rng() * strength * 0.3,
+        });
+      }
+    }
+  }
+
+  checkFinish(raceTime) {
+    if (!this.finishSensor) return [];
+    const finished = [];
+    for (const m of this.marbles) {
+      if (m.finished) continue;
+      if (m.body.position.y > this.finishSensor.position.y - 15) {
+        m.finished = true;
+        m.finishTime = raceTime;
+        finished.push(m);
+      }
+    }
+    return finished;
+  }
+
+  getLeaderboard() {
+    return this.marbles.filter(m => !m.finished).sort((a, b) => b.body.position.y - a.body.position.y);
+  }
+
+  clear() {
+    Matter.Composite.clear(this.world);
+    Matter.Engine.clear(this.engine);
+    this.marbles = []; this.walls = []; this.obstacles = []; this.spinners = []; this.finishSensor = null;
+  }
+
+  getBounds() {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const b of Matter.Composite.allBodies(this.world)) {
+      if (b.isSensor) continue;
+      if (b.bounds.min.x < minX) minX = b.bounds.min.x;
+      if (b.bounds.min.y < minY) minY = b.bounds.min.y;
+      if (b.bounds.max.x > maxX) maxX = b.bounds.max.x;
+      if (b.bounds.max.y > maxY) maxY = b.bounds.max.y;
+    }
+    return { minX, minY, maxX, maxY };
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TRACK GENERATOR — procedural track building
+// ═══════════════════════════════════════════════════════════════
+class TrackGenerator {
+  constructor(physics, rng) {
+    this.p = physics;
+    this.rng = rng;
+    this.W = 600;
+    this.T = 12;
+  }
+
+  generate(theme, count) {
+    return (this[`_${theme}`] || this._classic).call(this, count);
+  }
+
+  _ramp(x1, y1, x2, y2, t) {
+    t = t || this.T;
+    const cx = (x1+x2)/2, cy = (y1+y2)/2;
+    const dx = x2-x1, dy = y2-y1;
+    return this.p.addWall(cx, cy, Math.sqrt(dx*dx+dy*dy), t, Math.atan2(dy, dx));
+  }
+
+  _funnel(cx, y, tw, bw, h) {
+    this._ramp(cx-tw/2, y, cx-bw/2, y+h);
+    this._ramp(cx+tw/2, y, cx+bw/2, y+h);
+  }
+
+  _walls(cx, y, w, h) {
+    this.p.addWall(cx-w/2-this.T/2, y, this.T, h);
+    this.p.addWall(cx+w/2+this.T/2, y, this.T, h);
+  }
+
+  _zigzag(startY, count, w, gap, dir = 1) {
+    const cx = 400;
+    let y = startY;
+    for (let i = 0; i < count; i++) {
+      const d = dir * (i%2===0 ? 1 : -1);
+      this._ramp(cx+d*w*0.4, y, cx-d*w*0.4, y+gap);
+      this._walls(cx, y+gap/2, w, gap+20);
+      y += gap;
+    }
+    return y;
+  }
+
+  _classic(mc) {
+    const cx = 400, w = this.W;
+    let y = 50;
+    this._funnel(cx, y, w+100, w*0.6, 120);
+    y += 140;
+    y = this._zigzag(y, 6, w, 100);
+    this._funnel(cx, y, w, w*0.4, 80);
+    y += 100;
+    y = this._zigzag(y, 4, w, 100, -1);
+    for (let i = 0; i < 10; i++) {
+      this.p.addCircleObstacle(cx+(this.rng()-0.5)*w*0.6, y-300+this.rng()*200, 10+this.rng()*15);
+    }
+    this._walls(cx, y+50, w*0.6, 120);
+    y += 120;
+    this.p.addFinishSensor(cx, y+20, w, 10);
+    return { startY: 30, finishY: y+20, cx, width: w };
+  }
+
+  _spiral(mc) {
+    const cx = 400, w = 500;
+    let y = 50;
+    this._funnel(cx, y, w, w*0.5, 100);
+    y += 120;
+    for (let i = 0; i < 10; i++) {
+      const d = i%2===0 ? 1 : -1;
+      const rw = w*(0.9-i*0.03);
+      this._ramp(cx+d*rw/2, y, cx-d*rw/2, y+70);
+      if (this.rng()>0.5) this.p.addCircleObstacle(cx+d*rw*0.3, y+35, 12);
+      this._walls(cx, y+35, rw, 90);
+      y += 70;
+    }
+    this._funnel(cx, y, w*0.7, 80, 100);
+    y += 120;
+    this.p.addSpinner(cx, y+30, 200, 10, 0.02);
+    y += 80;
+    this._walls(cx, y+50, 120, 120);
+    y += 120;
+    this.p.addFinishSensor(cx, y+20, w, 10);
+    return { startY: 30, finishY: y+20, cx, width: w };
+  }
+
+  _obstacle(mc) {
+    const cx = 400, w = this.W;
+    let y = 50;
+    this._funnel(cx, y, w+50, w*0.5, 100);
+    y += 120;
+    for (let s = 0; s < 4; s++) {
+      const d = s%2===0 ? 1 : -1;
+      this._ramp(cx+d*w*0.35, y, cx-d*w*0.35, y+80);
+      this._walls(cx, y+40, w, 100);
+      y += 80;
+      for (let i = 0; i < 8+Math.floor(this.rng()*6); i++) {
+        this.p.addCircleObstacle(cx+(this.rng()-0.5)*w*0.7, y+this.rng()*80, 8+this.rng()*14, { restitution: 0.5+this.rng()*0.5 });
+      }
+      y += 100;
+      if (s%2===0) { this.p.addSpinner(cx, y, 160, 10, 0.015+this.rng()*0.02); y += 50; }
+    }
+    this._funnel(cx, y, w*0.8, 100, 80);
+    y += 100;
+    this.p.addFinishSensor(cx, y+20, w, 10);
+    return { startY: 30, finishY: y+20, cx, width: w };
+  }
+
+  _extreme(mc) {
+    const cx = 400, w = this.W;
+    let y = 50;
+    this._funnel(cx, y, w, 120, 80);
+    y += 100;
+    const dh = 500;
+    this.p.addWall(cx-80, y+dh/2, this.T, dh);
+    this.p.addWall(cx+80, y+dh/2, this.T, dh);
+    for (let r = 0; r < 10; r++) {
+      const cols = r%2===0 ? 3 : 2;
+      for (let c = 0; c < cols; c++) {
+        this.p.addCircleObstacle(cx-50+(cols===3 ? c*50 : c*50+25), y+30+r*45, 8);
+      }
+    }
+    y += dh;
+    this._ramp(cx-200, y, cx+200, y+30);
+    y += 50;
+    this._funnel(cx, y, 300, 80, 60);
+    y += 80;
+    this.p.addWall(cx-60, y+100, this.T, 220);
+    this.p.addWall(cx+60, y+100, this.T, 220);
+    this.p.addSpinner(cx, y+60, 100, 8, 0.03);
+    this.p.addSpinner(cx, y+150, 100, 8, -0.025);
+    y += 220;
+    this.p.addFinishSensor(cx, y+20, w, 10);
+    return { startY: 30, finishY: y+20, cx, width: w };
+  }
+
+  _labyrinth(mc) {
+    const cx = 400, w = this.W;
+    let y = 50;
+    this._funnel(cx, y, w, w*0.6, 100);
+    y += 120;
+    for (let i = 0; i < 12; i++) {
+      const gs = i%2===0 ? 1 : -1;
+      const gw = 60+this.rng()*40;
+      const wl = w*0.8;
+      if (gs === 1) {
+        this.p.addWall(cx-(wl-gw)/2, y, wl-gw, this.T);
+      } else {
+        const hw = (wl-gw)/2;
+        this.p.addWall(cx-wl/2+hw/2, y, hw, this.T);
+        this.p.addWall(cx+wl/2-hw/2, y, hw, this.T);
+      }
+      this._walls(cx, y+25, w, 60);
+      if (this.rng()>0.6) this.p.addCircleObstacle(cx+(this.rng()-0.5)*w*0.5, y+25, 10+this.rng()*10);
+      y += 60;
+    }
+    this._funnel(cx, y, w*0.6, 80, 80);
+    y += 100;
+    this.p.addFinishSensor(cx, y+20, w, 10);
+    return { startY: 30, finishY: y+20, cx, width: w };
+  }
+
+  _random(mc) {
+    const t = ['classic','spiral','obstacle','extreme','labyrinth'];
+    return this.generate(t[Math.floor(this.rng()*t.length)], mc);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MARBLE NAMES & COLORS
+// ═══════════════════════════════════════════════════════════════
+const MARBLE_NAMES = [
+  'Blaze','Comet','Rocket','Thunder','Storm','Shadow','Bolt','Flash','Fury','Viper',
+  'Nitro','Ghost','Phoenix','Titan','Spark','Nova','Dash','Drift','Turbo','Cyclone',
+  'Inferno','Frost','Eclipse','Zenith','Quake','Havoc','Blitz','Surge','Ace','Jet',
+  'Riptide','Flare','Onyx','Crimson','Cobalt','Jade','Amber','Ivory','Slate','Coral',
+  'Raven','Wolf','Hawk','Eagle','Lion','Tiger','Bear','Shark','Lynx','Falcon',
+];
+const MARBLE_COLORS = [
+  '#ff6b35','#ffd166','#06d6a0','#118ab2','#ef476f','#8338ec','#ff006e','#3a86ff',
+  '#fb5607','#ffbe0b','#80ed99','#57cc99','#c77dff','#e63946','#2ec4b6','#e9c46a',
+  '#f4a261','#264653','#2a9d8f','#e76f51','#d62828','#023e8a','#0077b6','#00b4d8',
+  '#90e0ef','#caf0f8','#bc6c25','#dda15e','#606c38','#283618','#6a040f','#9d0208',
+  '#dc2f02','#e85d04','#f48c06','#faa307','#370617','#03071e','#780000','#660708',
+  '#7209b7','#560bad','#480ca8','#3a0ca3','#3f37c9','#4361ee','#4895ef','#4cc9f0',
+  '#b5179e','#f72585',
+];
+
+// ═══════════════════════════════════════════════════════════════
+// GAME CONTROLLER — loop, state, rendering, UI
+// ═══════════════════════════════════════════════════════════════
+class Game {
+  constructor() {
+    this.physics = null;
+    this.canvas = document.getElementById('race-canvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.state = 'menu'; // menu | countdown | racing | preview | finished
+    this.raceTime = 0;
+    this.speed = 1;
+    this.paused = false;
+    this.finishOrder = [];
+    this.trackInfo = null;
+    this.betMarble = null;
+    this.bettingEnabled = false;
+    this.seed = '';
+    this.rng = Math.random;
+    this.marbleData = [];
+    this.replayFrames = [];
+    this.frameCounter = 0;
+    this.tournament = null;
+    this.particles = [];
+    this.confettiPieces = [];
+    this._confettiAnim = false;
+    this.settings = { particles: true, motionBlur: false, cameraTrack: true, shadows: true };
+    this.camera = { x: 400, y: 300, zoom: 1, tx: 400, ty: 300, tz: 1, sw: 0, sh: 0 };
+    this.stats = this._loadStats();
+
+    this._resizeCanvas();
+    window.addEventListener('resize', () => this._resizeCanvas());
+    this._bindEvents();
+    this._loop();
+  }
+
+  _resizeCanvas() {
+    this.canvas.width = window.innerWidth;
+    this.canvas.height = window.innerHeight;
+    this.camera.sw = this.canvas.width;
+    this.camera.sh = this.canvas.height;
+    const cc = document.getElementById('confetti-canvas');
+    if (cc) { cc.width = window.innerWidth; cc.height = window.innerHeight; }
+  }
+
+  // ── Screen Management ──
+  _show(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+  }
+
+  _formatTime(ms) {
+    const m = Math.floor(ms/60000), s = Math.floor((ms%60000)/1000), h = Math.floor((ms%1000)/100);
+    return `${m}:${s.toString().padStart(2,'0')}.${h}`;
+  }
+
+  _formatTimeFull(ms) {
+    const m = Math.floor(ms/60000), s = Math.floor((ms%60000)/1000), c = Math.floor((ms%1000)/10);
+    return `${m}:${s.toString().padStart(2,'0')}.${c.toString().padStart(2,'0')}`;
+  }
+
+  // ── Events ──
+  _bindEvents() {
+    const $ = id => document.getElementById(id);
+    $('btn-quick-race').onclick = () => this._show('race-setup');
+    $('btn-tournament').onclick = () => this._startTournament();
+    $('btn-stats').onclick = () => { this._renderStats(); this._show('stats-screen'); };
+    $('btn-settings').onclick = () => this._show('settings-screen');
+    $('marble-count').oninput = e => $('marble-count-label').textContent = e.target.value;
+    $('btn-back-menu').onclick = () => this._show('main-menu');
+    $('btn-preview').onclick = () => this._previewTrack();
+    $('btn-start-race').onclick = () => this._initRace();
+    $('betting-grid').onclick = e => {
+      const card = e.target.closest('.bet-marble');
+      if (!card) return;
+      document.querySelectorAll('.bet-marble').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      this.betMarble = parseInt(card.dataset.id);
+      $('betting-info').textContent = `Betting on: ${this.marbleData[this.betMarble]?.label}`;
+      $('btn-confirm-bet').disabled = false;
+    };
+    $('btn-cancel-bet').onclick = () => { this.betMarble = null; this._show('race-setup'); };
+    $('btn-confirm-bet').onclick = () => this._startRaceWithCountdown();
+    $('btn-pause').onclick = () => this._togglePause();
+    $('btn-resume').onclick = () => this._togglePause();
+    $('btn-restart').onclick = () => this._initRace();
+    $('btn-exit-race').onclick = () => { this.state = 'menu'; this._show('main-menu'); };
+    document.querySelectorAll('.btn-speed').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.btn-speed').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.speed = parseInt(btn.dataset.speed);
+      };
+    });
+    $('btn-zoom-in').onclick = () => { this.camera.tz = Math.min(3, this.camera.tz * 1.3); };
+    $('btn-zoom-out').onclick = () => { this.camera.tz = Math.max(0.15, this.camera.tz / 1.3); };
+    $('btn-zoom-fit').onclick = () => this._fitCamera();
+    $('btn-save-replay').onclick = () => this._saveReplay();
+    $('btn-race-again').onclick = () => { this._confettiAnim = false; this._initRace(); };
+    $('btn-winner-menu').onclick = () => { this._confettiAnim = false; this._show('main-menu'); };
+    $('btn-next-round').onclick = () => this._nextTournamentRound();
+    $('btn-tournament-back').onclick = () => { this.tournament = null; this._show('main-menu'); };
+    $('btn-stats-back').onclick = () => this._show('main-menu');
+    $('btn-stats-clear').onclick = () => { this.stats = {}; this._saveStats(); this._renderStats(); };
+    $('btn-settings-back').onclick = () => this._show('main-menu');
+    $('setting-particles').onchange = e => this.settings.particles = e.target.checked;
+    $('setting-motion-blur').onchange = e => this.settings.motionBlur = e.target.checked;
+    $('setting-camera-track').onchange = e => this.settings.cameraTrack = e.target.checked;
+    $('setting-shadows').onchange = e => this.settings.shadows = e.target.checked;
+  }
+
+  // ── Race Setup ──
+  _buildTrack() {
+    const count = parseInt(document.getElementById('marble-count').value);
+    const theme = document.getElementById('track-select').value;
+    this.seed = document.getElementById('race-seed').value || String(Date.now());
+    this.rng = PhysicsEngine.createRNG(PhysicsEngine.hashSeed(this.seed));
+    this.physics = new PhysicsEngine();
+    this.trackInfo = new TrackGenerator(this.physics, this.rng).generate(theme, count);
+    this.marbleData = [];
+    this.finishOrder = [];
+    this.replayFrames = [];
+    this.frameCounter = 0;
+    this.raceTime = 0;
+    this.paused = false;
+    this.betMarble = null;
+    this.bettingEnabled = document.getElementById('betting-mode').checked;
+
+    const names = [...MARBLE_NAMES].sort(() => this.rng()-0.5).slice(0, count);
+    const colors = [...MARBLE_COLORS].sort(() => this.rng()-0.5).slice(0, count);
+    const spread = Math.min(this.trackInfo.width * 0.5, count * 16);
+    for (let i = 0; i < count; i++) {
+      const col = i % 10, row = Math.floor(i / 10);
+      const x = this.trackInfo.cx - spread/2 + col * (spread / Math.min(count, 10));
+      const y = this.trackInfo.startY - 20 - row * 22;
+      this.physics.createMarble(x, y, 8, i, colors[i], names[i]);
+      this.marbleData.push({ id: i, color: colors[i], label: names[i] });
+    }
+  }
+
+  _initRace() {
+    this._confettiAnim = false;
+    this._buildTrack();
+    if (this.bettingEnabled) {
+      this._buildBettingGrid();
+      document.getElementById('btn-confirm-bet').disabled = true;
+      document.getElementById('betting-info').textContent = '';
+      this._show('betting-screen');
+    } else {
+      this._startRaceWithCountdown();
+    }
+  }
+
+  _previewTrack() {
+    this._buildTrack();
+    this.state = 'preview';
+    this.paused = true;
+    this._show('race-screen');
+    document.getElementById('race-status').textContent = 'Track Preview';
+    document.getElementById('pause-overlay').classList.remove('hidden');
+    document.getElementById('btn-resume').textContent = 'Start Race';
+    document.getElementById('btn-resume').onclick = () => {
+      document.getElementById('pause-overlay').classList.add('hidden');
+      document.getElementById('btn-resume').textContent = 'Resume';
+      document.getElementById('btn-resume').onclick = () => this._togglePause();
+      this._runCountdown();
+    };
+    this._fitCamera();
+  }
+
+  _startRaceWithCountdown() {
+    this._show('race-screen');
+    this._fitCamera();
+    this._runCountdown();
+  }
+
+  _runCountdown() {
+    this.state = 'countdown';
+    this.paused = false;
+    const overlay = document.getElementById('countdown-overlay');
+    overlay.style.display = 'flex';
+    document.getElementById('race-status').textContent = 'Get Ready...';
+
+    const steps = ['3', '2', '1', 'GO!'];
+    let i = 0;
+    const next = () => {
+      if (i >= steps.length) {
+        overlay.style.display = 'none';
+        this.state = 'racing';
+        document.getElementById('race-status').textContent = 'Racing!';
+        return;
+      }
+      const isGo = steps[i] === 'GO!';
+      overlay.innerHTML = `<div class="${isGo ? 'countdown-go' : 'countdown-number'}">${steps[i]}</div>`;
+      // Re-trigger animation
+      const el = overlay.firstChild;
+      el.style.animation = 'none';
+      void el.offsetHeight;
+      el.style.animation = '';
+      i++;
+      setTimeout(next, 800);
+    };
+    next();
+  }
+
+  _togglePause() {
+    this.paused = !this.paused;
+    document.getElementById('pause-overlay').classList.toggle('hidden', !this.paused);
+    document.getElementById('race-status').textContent = this.paused ? 'Paused' : 'Racing!';
+  }
+
+  _fitCamera() {
+    if (!this.physics) return;
+    const b = this.physics.getBounds();
+    const pad = 100;
+    const w = (b.maxX - b.minX) + pad*2, h = (b.maxY - b.minY) + pad*2;
+    this.camera.tz = Math.min(this.camera.sw / w, this.camera.sh / h, 1.5);
+    this.camera.tx = (b.minX + b.maxX) / 2;
+    this.camera.ty = (b.minY + b.maxY) / 2;
+  }
+
+  // ── Main Loop ──
+  _loop() {
+    const dt = 16.67;
+    const step = () => {
+      if (this.state === 'racing' && !this.paused) {
+        this.raceTime += dt * this.speed;
+        this.physics.step(dt, this.speed);
+        this.physics.applyRandomForces(this.rng);
+
+        const justFinished = this.physics.checkFinish(this.raceTime);
+        for (const m of justFinished) {
+          this.finishOrder.push(m);
+          if (this.settings.particles) this._addParticles(m.body.position.x, m.body.position.y, m.color, 20);
+        }
+
+        this.frameCounter++;
+        if (this.frameCounter % 3 === 0) {
+          this.replayFrames.push(this.physics.marbles.map(m => ({ id: m.id, x: m.body.position.x, y: m.body.position.y })));
+        }
+
+        if (this.settings.cameraTrack) {
+          const leader = this.physics.getLeaderboard()[0];
+          if (leader) { this.camera.tx = leader.body.position.x; this.camera.ty = leader.body.position.y; }
+        }
+
+        this._updateHUD();
+
+        if (this.finishOrder.length >= this.physics.marbles.length) this._onRaceEnd();
+      }
+
+      // Smooth camera
+      this.camera.x += (this.camera.tx - this.camera.x) * 0.08;
+      this.camera.y += (this.camera.ty - this.camera.y) * 0.08;
+      this.camera.zoom += (this.camera.tz - this.camera.zoom) * 0.08;
+
+      if (this.settings.particles) this._updateParticles();
+      this._render();
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  _updateHUD() {
+    document.getElementById('race-timer').textContent = this._formatTime(this.raceTime);
+    const active = this.physics.getLeaderboard();
+    document.getElementById('remaining-count').textContent = `(${active.length} racing)`;
+
+    let lbHtml = '';
+    active.slice(0, 15).forEach((m, i) => {
+      lbHtml += `<div class="lb-entry"><span class="lb-rank">${i+1}</span><span class="lb-dot" style="background:${m.color}"></span><span>${m.label}</span></div>`;
+    });
+    document.getElementById('leaderboard-list').innerHTML = lbHtml;
+
+    let fHtml = '';
+    this.finishOrder.forEach((m, i) => {
+      fHtml += `<div class="finish-entry"><span class="finish-rank">#${i+1}</span><span class="finish-dot" style="background:${m.color}"></span><span>${m.label}</span></div>`;
+    });
+    document.getElementById('finish-list').innerHTML = fHtml;
+  }
+
+  // ── Rendering ──
+  _render() {
+    const ctx = this.ctx, cam = this.camera, W = this.canvas.width, H = this.canvas.height;
+
+    if (this.settings.motionBlur && this.state === 'racing' && !this.paused) {
+      ctx.fillStyle = 'rgba(10,10,26,0.3)';
+    } else {
+      ctx.fillStyle = '#0a0a1a';
+    }
+    ctx.fillRect(0, 0, W, H);
+
+    if (!this.physics) return;
+
+    // Grid background for visual depth
+    ctx.strokeStyle = 'rgba(40,40,80,0.15)';
+    ctx.lineWidth = 1;
+    const gridSize = 80;
+    const offX = (-cam.x * cam.zoom + W/2) % (gridSize * cam.zoom);
+    const offY = (-cam.y * cam.zoom + H/2) % (gridSize * cam.zoom);
+    const gs = gridSize * cam.zoom;
+    for (let x = offX; x < W; x += gs) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = offY; y < H; y += gs) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+    const toS = (wx, wy) => ({ x: (wx-cam.x)*cam.zoom+W/2, y: (wy-cam.y)*cam.zoom+H/2 });
+
+    // Walls
+    for (const wall of this.physics.walls) this._drawBody(ctx, wall, '#1a1a4a', '#3a3a7a');
+
+    // Obstacles with glow
+    for (const obs of this.physics.obstacles) {
+      const p = toS(obs.position.x, obs.position.y);
+      const r = obs.circleRadius * cam.zoom;
+      ctx.fillStyle = '#4a4a8a';
+      ctx.shadowColor = '#6a6aee';
+      ctx.shadowBlur = 8 * cam.zoom;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI*2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#7a7acc';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Spinners
+    for (const s of this.physics.spinners) this._drawBody(ctx, s.body, '#7a3a9a', '#aa6acc');
+
+    // Finish line
+    if (this.physics.finishSensor) {
+      const fl = this.physics.finishSensor;
+      const p = toS(fl.position.x, fl.position.y);
+      const fw = (fl.bounds.max.x - fl.bounds.min.x) * cam.zoom;
+      const fh = 10 * cam.zoom;
+      // Checkered pattern
+      const sq = Math.max(4, 8 * cam.zoom);
+      for (let cx = p.x-fw/2; cx < p.x+fw/2; cx += sq) {
+        for (let cy = p.y-fh/2; cy < p.y+fh/2; cy += sq) {
+          const ix = Math.floor((cx-(p.x-fw/2))/sq), iy = Math.floor((cy-(p.y-fh/2))/sq);
+          ctx.fillStyle = (ix+iy)%2===0 ? '#ffffff' : '#111111';
+          ctx.fillRect(cx, cy, sq, sq);
+        }
+      }
+      ctx.strokeStyle = '#06d6a0';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(p.x-fw/2, p.y-fh/2, fw, fh);
+      // FINISH text
+      ctx.fillStyle = '#06d6a0';
+      ctx.font = `bold ${Math.max(10, 14*cam.zoom)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('FINISH', p.x, p.y - fh/2 - 6*cam.zoom);
+    }
+
+    // Marbles
+    for (const marble of this.physics.marbles) {
+      if (marble.finished) continue;
+      const p = toS(marble.body.position.x, marble.body.position.y);
+      const r = marble.radius * cam.zoom;
+      if (p.x < -50 || p.x > W+50 || p.y < -50 || p.y > H+50) continue;
+
+      // Shadow
+      if (this.settings.shadows) {
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath();
+        ctx.ellipse(p.x+2*cam.zoom, p.y+3*cam.zoom, r, r*0.6, 0, 0, Math.PI*2);
+        ctx.fill();
+      }
+
+      // 3D gradient marble
+      const grad = ctx.createRadialGradient(p.x-r*0.3, p.y-r*0.3, r*0.1, p.x, p.y, r);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.25, this._lighten(marble.color, 0.3));
+      grad.addColorStop(0.7, marble.color);
+      grad.addColorStop(1, this._darken(marble.color, 0.5));
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI*2); ctx.fill();
+
+      // Glass highlight
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.beginPath();
+      ctx.ellipse(p.x-r*0.25, p.y-r*0.25, r*0.35, r*0.2, -0.5, 0, Math.PI*2);
+      ctx.fill();
+
+      // Speed trail
+      if (this.state === 'racing') {
+        const vel = marble.body.velocity;
+        const spd = Math.sqrt(vel.x*vel.x + vel.y*vel.y);
+        if (spd > 3) {
+          ctx.globalAlpha = Math.min(0.3, spd * 0.02);
+          ctx.fillStyle = marble.color;
+          ctx.beginPath(); ctx.arc(p.x - vel.x*cam.zoom*0.5, p.y - vel.y*cam.zoom*0.5, r*0.7, 0, Math.PI*2); ctx.fill();
+          ctx.beginPath(); ctx.arc(p.x - vel.x*cam.zoom*1.0, p.y - vel.y*cam.zoom*1.0, r*0.4, 0, Math.PI*2); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      // Label
+      if (cam.zoom > 0.4) {
+        ctx.fillStyle = '#fff';
+        ctx.font = `bold ${Math.max(8, 11*cam.zoom)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.shadowColor = 'rgba(0,0,0,0.8)';
+        ctx.shadowBlur = 4;
+        ctx.fillText(marble.label, p.x, p.y - r - 5*cam.zoom);
+        ctx.shadowBlur = 0;
+      }
+    }
+
+    // Particles
+    for (const pr of this.particles) {
+      ctx.globalAlpha = pr.life;
+      ctx.fillStyle = pr.color;
+      ctx.beginPath();
+      ctx.arc((pr.x-cam.x)*cam.zoom+W/2, (pr.y-cam.y)*cam.zoom+H/2, pr.size*cam.zoom, 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  _drawBody(ctx, body, fill, stroke) {
+    const v = body.vertices, cam = this.camera, W = this.canvas.width, H = this.canvas.height;
+    ctx.beginPath();
+    ctx.moveTo((v[0].x-cam.x)*cam.zoom+W/2, (v[0].y-cam.y)*cam.zoom+H/2);
+    for (let i = 1; i < v.length; i++) ctx.lineTo((v[i].x-cam.x)*cam.zoom+W/2, (v[i].y-cam.y)*cam.zoom+H/2);
+    ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
+  }
+
+  _darken(hex, amt) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = Math.max(0, ((n>>16)&255)*(1-amt))|0;
+    const g = Math.max(0, ((n>>8)&255)*(1-amt))|0;
+    const b = Math.max(0, (n&255)*(1-amt))|0;
+    return `rgb(${r},${g},${b})`;
+  }
+
+  _lighten(hex, amt) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = Math.min(255, ((n>>16)&255) + (255-((n>>16)&255))*amt)|0;
+    const g = Math.min(255, ((n>>8)&255) + (255-((n>>8)&255))*amt)|0;
+    const b = Math.min(255, (n&255) + (255-(n&255))*amt)|0;
+    return `rgb(${r},${g},${b})`;
+  }
+
+  // ── Particles ──
+  _addParticles(x, y, color, count = 5) {
+    for (let i = 0; i < count; i++) {
+      this.particles.push({
+        x, y, vx: (Math.random()-0.5)*6, vy: -Math.random()*4-1,
+        life: 1, decay: 0.015+Math.random()*0.025, size: 2+Math.random()*4, color,
+      });
+    }
+  }
+
+  _updateParticles() {
+    for (let i = this.particles.length-1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx; p.y += p.vy; p.vy += 0.1; p.life -= p.decay;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+  }
+
+  // ── Confetti ──
+  _startConfetti() {
+    const canvas = document.getElementById('confetti-canvas');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    this.confettiPieces = [];
+    const colors = ['#ff6b35','#ffd166','#06d6a0','#118ab2','#ef476f','#fff','#8338ec'];
+    for (let i = 0; i < 250; i++) {
+      this.confettiPieces.push({
+        x: Math.random()*canvas.width, y: -Math.random()*canvas.height*1.5,
+        vx: (Math.random()-0.5)*8, vy: Math.random()*3+2,
+        w: 5+Math.random()*10, h: 3+Math.random()*6,
+        color: colors[Math.floor(Math.random()*colors.length)],
+        rot: Math.random()*Math.PI*2, rs: (Math.random()-0.5)*0.2,
+      });
+    }
+    this._confettiAnim = true;
+    this._animConfetti(canvas);
+  }
+
+  _animConfetti(canvas) {
+    if (!this._confettiAnim) return;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const c of this.confettiPieces) {
+      c.x += c.vx; c.y += c.vy; c.rot += c.rs; c.vy += 0.04;
+      if (c.y > canvas.height + 20) { c.y = -20; c.x = Math.random()*canvas.width; c.vy = Math.random()*3+2; }
+      ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.rot);
+      ctx.fillStyle = c.color; ctx.fillRect(-c.w/2, -c.h/2, c.w, c.h);
+      ctx.restore();
+    }
+    requestAnimationFrame(() => this._animConfetti(canvas));
+  }
+
+  // ── Race End ──
+  _onRaceEnd() {
+    this.state = 'finished';
+    this._updateStats();
+    if (this.tournament) { this._finishTournamentRound(); return; }
+
+    const winner = this.finishOrder[0];
+    document.getElementById('winner-display').innerHTML = `
+      <div class="winner-marble-circle" style="background:radial-gradient(circle at 35% 35%, #fff, ${winner.color} 50%, ${this._darken(winner.color,0.5)})"></div>
+      <div class="winner-marble-name" style="color:${winner.color}">${winner.label}</div>
+      <div class="winner-time">Time: ${this._formatTimeFull(winner.finishTime)}</div>
+    `;
+
+    const betEl = document.getElementById('bet-result');
+    if (this.bettingEnabled && this.betMarble !== null) {
+      const won = this.betMarble === winner.id;
+      betEl.className = `bet-result ${won ? 'win' : 'lose'}`;
+      const betName = this.finishOrder.find(m => m.id === this.betMarble)?.label || '?';
+      betEl.textContent = won ? 'YOU WON THE BET!' : `You bet on ${betName} — Better luck next time!`;
+    } else {
+      betEl.className = 'bet-result hidden';
+    }
+
+    let fHtml = '';
+    this.finishOrder.slice(0, 15).forEach((m, i) => {
+      fHtml += `<div class="final-entry"><span class="final-rank">#${i+1}</span><span class="final-dot" style="background:${m.color}"></span><span>${m.label} <span style="color:var(--text-dim);font-size:12px">${this._formatTimeFull(m.finishTime)}</span></span></div>`;
+    });
+    document.getElementById('final-standings').innerHTML = fHtml;
+    this._show('winner-screen');
+    this._startConfetti();
+  }
+
+  // ── Betting ──
+  _buildBettingGrid() {
+    let html = '';
+    this.marbleData.forEach(m => {
+      const odds = (1 + this.rng() * 9).toFixed(1);
+      html += `<div class="bet-marble" data-id="${m.id}"><div class="bet-marble-circle" style="background:radial-gradient(circle at 35% 35%, #fff, ${m.color})"></div><div class="bet-marble-name">${m.label}</div><div class="bet-marble-odds">${odds}:1</div></div>`;
+    });
+    document.getElementById('betting-grid').innerHTML = html;
+  }
+
+  // ── Stats ──
+  _loadStats() { try { return JSON.parse(localStorage.getItem('marble_stats')) || {}; } catch { return {}; } }
+  _saveStats() { localStorage.setItem('marble_stats', JSON.stringify(this.stats)); }
+
+  _updateStats() {
+    this.finishOrder.forEach((m, i) => {
+      if (!this.stats[m.label]) this.stats[m.label] = { name: m.label, color: m.color, wins: 0, races: 0, totalPosition: 0, bestTime: Infinity };
+      const s = this.stats[m.label];
+      s.races++; s.totalPosition += i+1;
+      if (i === 0) s.wins++;
+      if (m.finishTime < s.bestTime) s.bestTime = m.finishTime;
+    });
+    this._saveStats();
+  }
+
+  _renderStats() {
+    const el = document.getElementById('stats-content');
+    const entries = Object.values(this.stats).sort((a,b) => b.wins - a.wins);
+    if (entries.length === 0) { el.innerHTML = '<p style="text-align:center;color:var(--text-dim)">No race data yet. Run some races first!</p>'; return; }
+    let h = `<table class="stats-table"><thead><tr><th>Marble</th><th>Wins</th><th>Win%</th><th>Avg Pos</th><th>Best Time</th></tr></thead><tbody>`;
+    for (const s of entries) {
+      h += `<tr><td><span class="stat-dot" style="background:${s.color}"></span>${s.name}</td>
+        <td>${s.wins}</td><td>${s.races>0?((s.wins/s.races)*100).toFixed(1):'0.0'}%</td>
+        <td>${s.races>0?(s.totalPosition/s.races).toFixed(1):'-'}</td>
+        <td>${s.bestTime<Infinity?this._formatTimeFull(s.bestTime):'-'}</td></tr>`;
+    }
+    el.innerHTML = h + '</tbody></table>';
+  }
+
+  // ── Replay ──
+  _saveReplay() {
+    const data = {
+      seed: this.seed, track: document.getElementById('track-select').value,
+      marbles: this.marbleData,
+      finishOrder: this.finishOrder.map(m => ({ id: m.id, label: m.label, time: m.finishTime })),
+      frames: this.replayFrames, date: new Date().toISOString(),
+    };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    a.download = `marble-race-${this.seed}.json`;
+    a.click();
+  }
+
+  // ── Tournament ──
+  _startTournament() {
+    const themes = ['classic','spiral','obstacle','extreme','labyrinth'];
+    this.tournament = {
+      rounds: themes.map(t => ({ track: t, winner: null })),
+      currentRound: 0, standings: [],
+    };
+    this._renderTournament();
+    document.getElementById('btn-next-round').classList.remove('hidden');
+    this._show('tournament-screen');
+  }
+
+  _nextTournamentRound() {
+    const round = this.tournament.rounds[this.tournament.currentRound];
+    if (!round) return;
+    document.getElementById('track-select').value = round.track;
+    document.getElementById('betting-mode').checked = false;
+    this._initRace();
+  }
+
+  _finishTournamentRound() {
+    const round = this.tournament.rounds[this.tournament.currentRound];
+    round.winner = this.finishOrder[0].label;
+    const pts = [10, 6, 4, 3, 2];
+    this.finishOrder.forEach((m, i) => {
+      let e = this.tournament.standings.find(s => s.name === m.label);
+      if (!e) { e = { name: m.label, color: m.color, points: 0 }; this.tournament.standings.push(e); }
+      e.points += pts[i] || 1;
+    });
+    this.tournament.currentRound++;
+    const done = this.tournament.currentRound >= this.tournament.rounds.length;
+    this._renderTournament();
+    document.getElementById('btn-next-round').classList.toggle('hidden', done);
+    this._show('tournament-screen');
+  }
+
+  _renderTournament() {
+    let h = '';
+    this.tournament.rounds.forEach((r, i) => {
+      h += `<div class="round-header">Round ${i+1} — ${r.track.charAt(0).toUpperCase()+r.track.slice(1)}</div>`;
+      h += r.winner
+        ? `<div class="round-race">Winner: <span class="winner-tag">${r.winner}</span></div>`
+        : `<div class="round-race">${i===this.tournament.currentRound ? 'Up Next' : 'Upcoming'}</div>`;
+    });
+    document.getElementById('tournament-bracket').innerHTML = h;
+
+    const st = [...this.tournament.standings].sort((a,b) => b.points - a.points);
+    let sh = st.length ? '<h3 style="margin-bottom:8px;color:var(--accent2)">Standings</h3>' : '';
+    st.forEach(s => { sh += `<div class="ts-entry"><span class="ts-dot" style="background:${s.color}"></span><span>${s.name}</span><span class="ts-points">${s.points} pts</span></div>`; });
+    document.getElementById('tournament-standings').innerHTML = sh;
+  }
+}
+
+// Boot
+window.addEventListener('DOMContentLoaded', () => new Game());
+  </script>
+</body>
+</html>
